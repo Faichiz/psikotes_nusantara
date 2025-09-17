@@ -205,94 +205,112 @@ function waktuHabis() {
 
 // Fungsi untuk mengakhiri ujian (dengan konfirmasi)
 function simpan_akhir() {
-    simpan(); // Simpan jawaban terakhir sebelum konfirmasi
+    // Panggil simpan() untuk menyimpan jawaban terakhir sebelum konfirmasi
+    simpan();
     
-    // --- START MODIFIKASI: Tambahkan Pengecekan Soal Ragu-ragu ---
-    var ragu_ragu_count = 0;
-    var jml_soal = parseInt($("#jml_soal").val());
-    
-    // Loop melalui semua soal untuk mengecek status ragu-ragu
-    for (var i = 1; i <= jml_soal; i++) {
-        var ragu_status = $("#rg_" + i).val();
-        if (ragu_status === 'Y') {
-            ragu_ragu_count++;
+    let belumDijawab = [];
+    let raguDijawab = [];
+    let totalSoal = parseInt($("#jml_soal").val());
+
+    // Loop melalui semua soal untuk mengecek status jawaban dan ragu-ragu
+    for (let i = 1; i <= totalSoal; i++) {
+        let jawaban = $('input[name="opsi_' + i + '"]:checked').val();
+        let ragu = $("#rg_" + i).val();
+
+        if (!jawaban && ragu !== 'Y') {
+            // Jika jawaban kosong dan tidak ragu-ragu
+            belumDijawab.push(i);
+        } else if (ragu === 'Y') {
+            // Jika jawaban ditandai ragu-ragu
+            raguDijawab.push(i);
         }
     }
 
-    // Jika ada soal yang masih ragu-ragu, tampilkan peringatan dan batalkan proses
-    if (ragu_ragu_count > 0) {
+    // Pilihan 1: Ada soal yang belum dijawab
+    if (belumDijawab.length > 0) {
+        let pesan = 'Ada ' + belumDijawab.length + ' soal yang belum Anda jawab. Apakah Anda yakin ingin mengakhiri ujian?';
+        Swal.fire({
+            title: "Perhatian!",
+            html: pesan,
+            icon: "warning",
+            showCancelButton: true,
+            confirmButtonText: "Ya, tetap kumpulkan",
+            cancelButtonText: "Tidak, kembali mengerjakan"
+        }).then((result) => {
+            if (result.isConfirmed) {
+                // Jika user tetap ingin mengumpulkan, jalankan proses submit
+                prosesSimpanAkhir();
+            }
+        });
+    } 
+    // Pilihan 2: Semua soal sudah dijawab, tapi ada yang ragu-ragu
+    else if (raguDijawab.length > 0) {
+        let pesan = 'Terdapat <b>' + raguDijawab.length + '</b> soal yang masih Anda tandai ragu-ragu. Apakah Anda ingin tetap mengakhiri ujian?';
         Swal.fire({
             title: 'Masih Ada Jawaban yang Ragu!',
-            html: 'Terdapat <b>' + ragu_ragu_count + '</b> soal yang masih Anda tandai ragu-ragu. <br> Selesaikan keraguan Anda sebelum mengakhiri ujian.',
-            icon: 'warning',
-            confirmButtonText: 'Oke, Saya Paham'
-        });
-        return; // Hentikan eksekusi kode selanjutnya
-    }
-    // --- END MODIFIKASI ---
-    
-    // Pastikan ajaxcsrf() tersedia secara global (dari _footer.php)
-    if (typeof ajaxcsrf === 'function') {
-        ajaxcsrf();
-    } else {
-        console.warn("ajaxcsrf() function is not defined. CSRF token might be missing.");
-    }
-    
-    Swal.fire({
-        title: 'Apakah Anda yakin?',
-        text: "Ujian akan diakhiri dan tidak bisa dikembalikan!",
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#3085d6',
-        cancelButtonColor: '#d33',
-        confirmButtonText: 'Ya, Akhiri Ujian!'
-    }).then((result) => {
-        if (result.isConfirmed) {
-            // Pastikan id_tes sudah terdefinisi dari view PHP
-            if (typeof id_tes !== 'undefined' && id_tes !== '') {
-                $.ajax({
-                    type: "POST",
-                    url: base_url + "ujian/simpan_akhir",
-                    data: { id: id_tes },
-                    dataType: 'json',
-                    success: function(r) {
-                        if (r.status) {
-                            Swal.fire(
-                                'Berhasil!',
-                                'Ujian telah berakhir.',
-                                'success'
-                            ).then(() => {
-                                window.location.href = base_url + 'ujian/list'; // Redirect ke halaman daftar ujian atau hasil
-                            });
-                        } else {
-                            Swal.fire(
-                                'Gagal!',
-                                'Terjadi kesalahan saat mengakhiri ujian.',
-                                'error'
-                            );
-                        }
-                    },
-                    error: function(xhr, status, error) {
-                        console.error("AJAX Error (simpan_akhir):", status, error, xhr.responseText);
-                        Swal.fire(
-                            'Error!',
-                            'Terjadi kesalahan komunikasi dengan server.',
-                            'error'
-                        );
-                    }
-                });
-            } else {
-                console.error("id_tes is not defined. Cannot submit final answers.");
-                Swal.fire(
-                    'Error!',
-                    'ID Ujian tidak ditemukan. Tidak dapat mengakhiri ujian.',
-                    'error'
-                );
+            html: pesan,
+            icon: 'info',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, tetap kumpulkan',
+            cancelButtonText: 'Tidak, kembali mengerjakan'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                // Jika user tetap ingin mengumpulkan, jalankan proses submit
+                prosesSimpanAkhir();
             }
-        }
-    });
+        });
+    }
+    // Pilihan 3: Semua soal sudah dijawab dan tidak ada yang ragu-ragu
+    else {
+        Swal.fire({
+            title: 'Apakah Anda yakin?',
+            text: "Ujian akan diakhiri dan tidak bisa dikembalikan!",
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#3085d6',
+            cancelButtonColor: '#d33',
+            confirmButtonText: 'Ya, Akhiri Ujian!'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                prosesSimpanAkhir();
+            }
+        });
+    }
 }
 
+// Fungsi terpisah untuk memproses pengiriman jawaban akhir
+function prosesSimpanAkhir() {
+    // Pastikan ajaxcsrf() tersedia
+    if (typeof ajaxcsrf === 'function') {
+        ajaxcsrf();
+    }
+    
+    // Pastikan id_tes terdefinisi
+    if (typeof id_tes !== 'undefined' && id_tes !== '') {
+        $.ajax({
+            type: "POST",
+            url: base_url + "ujian/simpan_akhir",
+            data: { id: id_tes },
+            dataType: 'json',
+            success: function(r) {
+                if (r.status) {
+                    Swal.fire('Berhasil!', 'Ujian telah berakhir.', 'success').then(() => {
+                        window.location.href = base_url + 'ujian/list';
+                    });
+                } else {
+                    Swal.fire('Gagal!', 'Terjadi kesalahan saat mengakhiri ujian.', 'error');
+                }
+            },
+            error: function(xhr, status, error) {
+                console.error("AJAX Error (simpan_akhir):", status, error, xhr.responseText);
+                Swal.fire('Error!', 'Terjadi kesalahan komunikasi dengan server.', 'error');
+            }
+        });
+    } else {
+        console.error("id_tes is not defined. Cannot submit final answers.");
+        Swal.fire('Error!', 'ID Ujian tidak ditemukan. Tidak dapat mengakhiri ujian.', 'error');
+    }
+}
 // Inisialisasi utama untuk halaman ujian
 $(document).ready(function() {
     // Inisialisasi timer sisa waktu ujian (memanggil fungsi sisawaktu yang ada di _footer.php)
